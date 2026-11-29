@@ -3,13 +3,21 @@ name: Check links
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner for manual runs (push and pull_request always use GitHub-hosted ubuntu-24.04)
+        type: choice
+        options:
+          - github-hosted
+          - self-hosted
+        default: github-hosted
 
 permissions:
   contents: read
 
 jobs:
   link-check:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner == 'self-hosted' && 'self-hosted' || 'ubuntu-24.04' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
