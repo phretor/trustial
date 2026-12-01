@@ -5,19 +5,40 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: Runner for manual runs (push and pull_request always use GitHub-hosted ubuntu-24.04)
+        description: Runner (auto uses GitHub-hosted when available, otherwise self-hosted)
         type: choice
         options:
+          - auto
           - github-hosted
           - self-hosted
-        default: github-hosted
+        default: auto
 
 permissions:
   contents: read
 
 jobs:
+  pick-runner:
+    name: Pick runner
+    # Records ubuntu-24.04 only when its step runs. Dependents read this
+    # output, not needs.pick-runner.result: continue-on-error reports
+    # success even when the hosted job is refused before any step starts.
+    # Skipped for explicit runner choices and for fork pull requests, which
+    # must never fall back to self-hosted.
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.runner == 'auto') && !github.event.pull_request.head.repo.fork }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    continue-on-error: true
+    outputs:
+      runner: ${{ steps.probe.outputs.runner }}
+    steps:
+      - name: Probe GitHub-hosted runner
+        id: probe
+        run: echo 'runner=ubuntu-24.04' >> "$GITHUB_OUTPUT"
+
   link-check:
-    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner == 'self-hosted' && 'self-hosted' || 'ubuntu-24.04' }}
+    needs: pick-runner
+    if: ${{ !cancelled() }}
+    runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.runner == 'self-hosted' && 'self-hosted') || (github.event.pull_request.head.repo.fork && 'ubuntu-24.04') || (github.event_name == 'workflow_dispatch' && inputs.runner == 'github-hosted' && 'ubuntu-24.04') || needs.pick-runner.outputs.runner || 'self-hosted' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
