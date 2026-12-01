@@ -3,18 +3,58 @@ name: Check links
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner (auto uses GitHub-hosted when available, otherwise self-hosted)
+        type: choice
+        options:
+          - auto
+          - github-hosted
+          - self-hosted
+        default: auto
 
 permissions:
   contents: read
 
 jobs:
-  link-check:
+  pick-runner:
+    name: Pick runner
+    # Records ubuntu-24.04 only when its step runs. Dependents read this
+    # output, not needs.pick-runner.result: continue-on-error reports
+    # success even when the hosted job is refused before any step starts.
+    # Skipped for explicit runner choices and for fork pull requests, which
+    # must never fall back to self-hosted.
+    if: ${{ (github.event_name != 'workflow_dispatch' || inputs.runner == 'auto') && !github.event.pull_request.head.repo.fork }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    continue-on-error: true
+    outputs:
+      runner: ${{ steps.probe.outputs.runner }}
+    steps:
+      - name: Probe GitHub-hosted runner
+        id: probe
+        run: echo 'runner=ubuntu-24.04' >> "$GITHUB_OUTPUT"
+
+  link-check:
+    needs: pick-runner
+    if: ${{ !cancelled() }}
+    runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.runner == 'self-hosted' && 'self-hosted') || (github.event.pull_request.head.repo.fork && 'ubuntu-24.04') || (github.event_name == 'workflow_dispatch' && inputs.runner == 'github-hosted' && 'ubuntu-24.04') || needs.pick-runner.outputs.runner || 'self-hosted' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.23.3"
+          cache: false
+
+      - name: Setup Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 22
 
       - name: Setup Hugo Extended
         uses: peaceiris/actions-hugo@d1c81a15d4e6dca7086a17b9c2565cb70fd576bf # v3
