@@ -33,7 +33,7 @@ jobs:
     steps:
       - name: Probe GitHub-hosted runner
         id: probe
-        run: exit 1
+        run: echo 'runner=ubuntu-24.04' >> "$GITHUB_OUTPUT"
 
   link-check:
     needs: pick-runner
